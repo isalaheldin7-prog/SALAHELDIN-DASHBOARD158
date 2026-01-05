@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SALAHELDIN DASHBOARD | Trading Journal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap');
+        :root { --bg: #050508; --card: #0d0d12; --accent: #22c55e; --border: #1e1e26; }
+        body { font-family: 'Cairo', sans-serif; background-color: var(--bg); color: #e2e8f0; margin: 0; overflow-x: hidden; }
+        
+        .sidebar { width: 260px; height: 100vh; position: fixed; right: 0; top: 0; background: #08080a; border-left: 1px solid var(--border); transition: 0.4s; z-index: 1000; }
+        .main-content { margin-right: 260px; padding: 30px; transition: 0.4s; }
+        @media (max-width: 1024px) { .sidebar { transform: translateX(100%); } .main-content { margin-right: 0; } .sidebar.open { transform: translateX(0); } }
+        
+        .nav-item { cursor: pointer; padding: 12px 20px; display: flex; align-items: center; gap: 12px; color: #94a3b8; border-radius: 12px; margin: 8px 15px; transition: 0.3s; }
+        .nav-item:hover, .nav-item.active { background: #22c55e10; color: var(--accent); font-weight: bold; }
+        
+        .glass { background: var(--card); border: 1px solid var(--border); border-radius: 20px; }
+        .input-style { background: #000 !important; border: 1px solid var(--border) !important; color: #fff !important; padding: 10px; border-radius: 8px; width: 100%; font-size: 13px; }
+        
+        /* تحسين مظهر الجدول */
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { background: #111118; padding: 15px; text-align: center; color: #64748b; border-bottom: 1px solid var(--border); }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid var(--border); }
+    </style>
+</head>
+<body>
+
+    <aside id="sidebar" class="sidebar">
+        <div class="p-8 border-b border-white/5 flex items-center gap-3">
+            <div class="bg-green-500 p-2 rounded-lg"><i data-lucide="trending-up" class="text-black"></i></div>
+            <h1 class="text-xl font-black text-white">SALAHELDIN</h1>
+        </div>
+        <nav class="mt-6">
+            <div onclick="showPage('dashboard')" class="nav-item active" id="nav-dashboard"><i data-lucide="layout-dashboard"></i> لوحة التحكم</div>
+            <div onclick="showPage('add-trade')" class="nav-item" id="nav-add-trade"><i data-lucide="plus-square"></i> إضافة صفقة</div>
+            <div onclick="showPage('history')" class="nav-item" id="nav-history"><i data-lucide="list"></i> سجل الصفقات</div>
+            <div onclick="showPage('settings')" class="nav-item" id="nav-settings"><i data-lucide="sliders"></i> الإعدادات</div>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+        <header class="flex justify-between items-center mb-10 glass p-6">
+            <button onclick="toggleSidebar()" class="lg:hidden text-white"><i data-lucide="menu"></i></button>
+            <div class="flex items-center gap-10">
+                <div class="text-center">
+                    <p class="text-[10px] text-gray-500 uppercase">الحساب الحالي</p>
+                    <p id="top-balance" class="text-xl font-bold text-green-500">$0.00</p>
+                </div>
+                <div class="text-center border-r border-white/10 pr-10">
+                    <p class="text-[10px] text-gray-500 uppercase">تراجع اليوم المتبقي</p>
+                    <p id="top-dd" class="text-xl font-bold text-red-500">$0.00</p>
+                </div>
+            </div>
+            <div id="clock" class="text-lg font-mono font-bold bg-black px-6 py-2 rounded-xl border border-white/5">00:00:00</div>
+        </header>
+
+        <section id="dashboard" class="page-section">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div class="glass p-6"><p class="text-xs text-gray-500 mb-2">رأس المال</p><h3 id="stat-cap" class="text-2xl font-black">$0</h3></div>
+                <div class="glass p-6"><p class="text-xs text-gray-500 mb-2">إجمالي الربح/الخسارة</p><h3 id="stat-pnl" class="text-2xl font-black text-green-500">$0</h3></div>
+                <div class="glass p-6"><p class="text-xs text-gray-500 mb-2">أكبر صفقة رابحة</p><h3 id="stat-win" class="text-2xl font-black text-blue-500">$0</h3></div>
+                <div class="glass p-6"><p class="text-xs text-gray-500 mb-2">أكبر صفقة خاسرة</p><h3 id="stat-loss" class="text-2xl font-black text-red-500">$0</h3></div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass p-8">
+                    <h3 class="mb-6 font-bold text-gray-400 italic">منحنى نمو المحفظة (Equity Curve)</h3>
+                    <canvas id="equityChart"></canvas>
+                </div>
+                <div class="glass p-8">
+                    <h3 class="mb-6 font-bold text-gray-400 italic">توزيع الصفقات (شراء vs بيع)</h3>
+                    <div class="w-64 mx-auto"><canvas id="typeChart"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="add-trade" class="page-section hidden">
+            <form id="tradeForm" class="glass p-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-3 border-b border-white/5 pb-4"><h2 class="text-xl font-bold text-green-500">إدخال صفقة جديدة</h2></div>
+                <div><label class="text-xs text-gray-500">التاريخ</label><input type="datetime-local" id="f-date" class="input-style" required></div>
+                <div><label class="text-xs text-gray-500">الرمز (Symbol)</label><input type="text" id="f-symbol" class="input-style" placeholder="NAS100" required></div>
+                <div><label class="text-xs text-gray-500">النوع</label><select id="f-type" class="input-style"><option value="Buy">شراء (Buy)</option><option value="Sell">بيع (Sell)</option></select></div>
+                <div><label class="text-xs text-gray-500">سعر الدخول</label><input type="number" id="f-entry" step="any" class="input-style"></div>
+                <div><label class="text-xs text-gray-500">سعر الخروج</label><input type="number" id="f-exit" step="any" class="input-style"></div>
+                <div><label class="text-xs text-orange-500 font-bold">الربح/الخسارة اليدوي (P/L)</label><input type="number" id="f-pl" step="any" class="input-style" placeholder="مثلاً 500 أو -200"></div>
+                <div class="md:col-span-3"><label class="text-xs text-gray-500">ملاحظات</label><textarea id="f-notes" class="input-style" rows="3"></textarea></div>
+                <button type="submit" class="md:col-span-3 bg-green-600 hover:bg-green-500 text-black font-black py-4 rounded-xl transition uppercase">حفظ الصفقة في السجل</button>
+            </form>
+        </section>
+
+        <section id="history" class="page-section hidden">
+            <div class="glass p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="font-bold">سجل التداول الكامل</h3>
+                    <button onclick="clearAll()" class="text-xs bg-red-900/30 text-red-500 px-4 py-2 rounded-lg hover:bg-red-600 hover:text-white transition">مسح كافة البيانات</button>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th><th>الرمز</th><th>النوع</th><th>الدخول</th><th>الخروج</th><th>النتيجة ($)</th><th>ملاحظات</th><th>إجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trade-log"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="settings" class="page-section hidden">
+            <div class="max-w-md mx-auto glass p-10">
+                <h2 class="text-xl font-bold mb-6">إعدادات الحساب</h2>
+                <div class="space-y-6">
+                    <div><label class="text-xs text-gray-500">رأس المال الابتدائي ($)</label><input type="number" id="s-cap" class="input-style"></div>
+                    <div><label class="text-xs text-red-500">حد التراجع اليومي (%)</label><input type="number" id="s-dd" class="input-style"></div>
+                    <button onclick="saveSettings()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-500 transition">تحديث الإعدادات</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let trades = JSON.parse(localStorage.getItem('sl_trades')) || [];
+        let config = JSON.parse(localStorage.getItem('sl_config')) || { cap: 100000, dd: 5 };
+        let charts = {};
+
+        // Navigation
+        function showPage(id) {
+            document.querySelectorAll('.page-section').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(id).classList.remove('hidden');
+            document.getElementById('nav-' + id).classList.add('active');
+            if(id === 'dashboard') refreshDashboard();
+            if(id === 'history') refreshHistory();
+        }
+
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+        // Logic
+        document.getElementById('tradeForm').onsubmit = function(e) {
+            e.preventDefault();
+            const trade = {
+                id: Date.now(),
+                date: document.getElementById('f-date').value,
+                symbol: document.getElementById('f-symbol').value,
+                type: document.getElementById('f-type').value,
+                entry: document.getElementById('f-entry').value,
+                exit: document.getElementById('f-exit').value,
+                pl: parseFloat(document.getElementById('f-pl').value) || 0,
+                notes: document.getElementById('f-notes').value
+            };
+            trades.push(trade);
+            localStorage.setItem('sl_trades', JSON.stringify(trades));
+            this.reset();
+            alert("تم حفظ الصفقة");
+            showPage('dashboard');
+        };
+
+        function refreshDashboard() {
+            const netPnL = trades.reduce((s, t) => s + t.pl, 0);
+            const balance = config.cap + netPnL;
+            
+            document.getElementById('top-balance').innerText = `$${balance.toLocaleString()}`;
+            document.getElementById('stat-cap').innerText = `$${config.cap.toLocaleString()}`;
+            document.getElementById('stat-pnl').innerText = `$${netPnL.toLocaleString()}`;
+            document.getElementById('stat-pnl').className = `text-2xl font-black ${netPnL >= 0 ? 'text-green-500' : 'text-red-500'}`;
+            
+            const wins = trades.map(t => t.pl);
+            document.getElementById('stat-win').innerText = `$${Math.max(0, ...wins).toLocaleString()}`;
+            document.getElementById('stat-loss').innerText = `$${Math.min(0, ...wins).toLocaleString()}`;
+
+            updateCharts();
+        }
+
+        function refreshHistory() {
+            const log = document.getElementById('trade-log');
+            log.innerHTML = trades.map(t => `
+                <tr>
+                    <td>${t.date}</td><td class="font-bold">${t.symbol}</td>
+                    <td class="${t.type === 'Buy' ? 'text-blue-400' : 'text-purple-400'}">${t.type}</td>
+                    <td>${t.entry}</td><td>${t.exit}</td>
+                    <td class="font-bold ${t.pl >= 0 ? 'text-green-500' : 'text-red-500'}">${t.pl}$</td>
+                    <td class="text-gray-500 italic">${t.notes}</td>
+                    <td><button onclick="deleteTrade(${t.id})" class="text-red-500">🗑</button></td>
+                </tr>
+            `).reverse().join('');
+        }
+
+        function deleteTrade(id) {
+            trades = trades.filter(t => t.id !== id);
+            localStorage.setItem('sl_trades', JSON.stringify(trades));
+            refreshHistory();
+        }
+
+        function clearAll() {
+            if(confirm("هل أنت متأكد من مسح جميع الصفقات؟")) {
+                trades = [];
+                localStorage.setItem('sl_trades', JSON.stringify(trades));
+                refreshHistory();
+            }
+        }
+
+        function updateCharts() {
+            // Equity Chart
+            const ctx1 = document.getElementById('equityChart').getContext('2d');
+            if(charts.equity) charts.equity.destroy();
+            let current = config.cap;
+            const data = trades.map(t => current += t.pl);
+            charts.equity = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: trades.map(t => t.date.split('T')[0]),
+                    datasets: [{ label: 'الرصيد', data: data, borderColor: '#22c55e', tension: 0.3, fill: true, backgroundColor: 'rgba(34,197,94,0.05)' }]
+                },
+                options: { plugins: { legend: { display: false } } }
+            });
+
+            // Type Chart
+            const ctx2 = document.getElementById('typeChart').getContext('2d');
+            if(charts.type) charts.type.destroy();
+            const buys = trades.filter(t => t.type === 'Buy').length;
+            const sells = trades.filter(t => t.type === 'Sell').length;
+            charts.type = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Buy', 'Sell'],
+                    datasets: [{ data: [buys, sells], backgroundColor: ['#3b82f6', '#a855f7'], borderWidth: 0 }]
+                }
+            });
+        }
+
+        function saveSettings() {
+            config.cap = parseFloat(document.getElementById('s-cap').value) || 100000;
+            config.dd = parseFloat(document.getElementById('s-dd').value) || 5;
+            localStorage.setItem('sl_config', JSON.stringify(config));
+            alert("تم حفظ الإعدادات");
+            refreshDashboard();
+        }
+
+        // Init
+        document.getElementById('s-cap').value = config.cap;
+        document.getElementById('s-dd').value = config.dd;
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+        lucide.createIcons();
+        refreshDashboard();
+    </script>
+</body>
+</html>
